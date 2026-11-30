@@ -171,7 +171,7 @@
 		{"key":"大米","name":"大米","type":3,"searchable":1,"quickSearch":1,"changeable":0,"api":"./js/大米.js"},
 		  {
       "key": "星球影视",
-      "name": "星球丨影视",
+      "name": "星球影视",
       "type": 3,
       "api": "csp_XBPQ",
 			  "jar": "https://gitee.com/lwlxh/tvhome/raw/master/o.jar", 
@@ -186,7 +186,7 @@
     },
 		  {
       "key": "影视大全",
-      "name": "影视丨大全",
+      "name": "影视1大全",
       "type": 3,
       "api": "csp_XBPQ",
 			  "jar": "https://gitee.com/lwlxh/tvhome/raw/master/o.jar", 
