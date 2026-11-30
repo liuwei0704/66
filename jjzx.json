@@ -169,6 +169,41 @@
 },
 		{"key":"极光","name":"极光","type":3,"searchable":1,"quickSearch":1,"changeable":0,"api":"./js/极光.js"},
 		{"key":"大米","name":"大米","type":3,"searchable":1,"quickSearch":1,"changeable":0,"api":"./js/大米.js"},
+		  {
+      "key": "星球影视",
+      "name": "星球丨影视",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": {
+        "搜索url": "https://www.xcyycn.com/s.html?wd={wd}&submit=",
+        "分类url": "https://www.xcyycn.com/vs/{cateId}-{aera}-{by}-{class}-----{catePg}---{year}.html",
+        "分类": "电影$1#剧集$2#综艺$3#动漫$4#短剧$5#"
+      }
+    },
+		  {
+      "key": "影视大全",
+      "name": "影视丨大全",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": {
+        "请求头": "User-Agent$MOBILE_UA",
+        "编码": "UTF-8",
+        "数组": "list-exp\"&&</a>",
+        "标题": "title=\"&&\"",
+        "图片": "data-src=\"&&\"",
+        "链接": "href=\"&&\"",
+        "主页url": "www.iysdq.com",
+        "分类url": "https://www.iysdq.com/vodshow/{cateId}-{area}-{by}-{class}-{lang}-{letter}---{catePg}---{year}.html;;d",
+        "搜索url": "https://www.iysdq.com/vodsearch/{wd}----------{pg}---.html",
+        "分类": "电影$1#电视剧$2#综艺$3#动漫$4#短剧$5"
+      }
+    },
 		{            
 "key": "影探4k",            
 "name": "🥭影探4k",            
