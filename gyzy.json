@@ -33,9 +33,9 @@
       }
     },
 	{
-            "key": "映红",
-            "name": "旺红 💡 影视",
-            "api": "./PY/旺红影院.py",
+            "key": "蜜蜂",
+            "name": "蜜蜂 💡 影视",
+            "api": "./PY/小蜜蜂.py",
             "filterable": 1,
             "quickSearch": 1,
             "searchable": 1,
