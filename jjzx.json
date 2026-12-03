@@ -250,9 +250,9 @@
 "type": 3        
 },
 		{            
-"key": "wanghongY",            
-"name": "旺红影视",            
-"api": "./PY/旺红影院.py",            
+"key": "66大片",            
+"name": "六六影视",            
+"api": "./PY/66大片网.py",            
 "filterable": 1,            
 "quickSearch": 1,            
 "searchable": 1,            
