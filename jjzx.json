@@ -250,9 +250,9 @@
 "type": 3        
 },
 		{            
-"key": "66大片",            
-"name": "六六影视",            
-"api": "./PY/66大片网.py",            
+"key": "咕噜4k",            
+"name": "咕噜影视",            
+"api": "./PY/咕噜4K.py",            
 "filterable": 1,            
 "quickSearch": 1,            
 "searchable": 1,            
