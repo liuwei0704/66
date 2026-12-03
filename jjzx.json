@@ -250,9 +250,9 @@
 "type": 3        
 },
 		{            
-"key": "咕噜4k",            
-"name": "咕噜影视",            
-"api": "./PY/咕噜4K.py",            
+"key": "星辰",            
+"name": "星辰4k",            
+"api": "./PY/星辰.py",            
 "filterable": 1,            
 "quickSearch": 1,            
 "searchable": 1,            
