@@ -150,13 +150,19 @@
 "type": 3        
 },
 		{            
-"key": "大马猴",            
-"name": "大马猴影视",            
-"api": "./PY/大马猴.py",            
-"filterable": 1,            
-"quickSearch": 1,            
+"key": "马猴影视",            
+"name": "马猴┃影视",            
+"type": 3,            
+"api": "csp_XBPQ",             
+"jar": "https://gitee.com/lwlxh/tvhome/raw/master/o.jar",            
 "searchable": 1,            
-"type": 3        
+"quickSearch": 1,            
+"filterable": 1,            
+"ext": {     
+	
+"分类url": "https://dmhyy.com/type/{cateId}?page={catePg}/",                
+"分类": "电影$23#电视剧$22#动漫$24#综艺$25"            
+}        
 },
 		{            
 "key": "猎手",            
