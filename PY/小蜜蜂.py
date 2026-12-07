@@ -313,7 +313,7 @@ class Spider(Spider):
                     {'n': name, 'v': value}
                     for name, value in self.SORTS
                 ],
-                'init': 'time',
+                'init': 'hot',
             })
             result[str(tid)] = filters
         return result
