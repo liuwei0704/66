@@ -83,7 +83,68 @@
       "searchable": 1,
       "changeable": 1,
       "playurl": "json:https://vip.vipuuvip.com/?url="
-    },{
+    },{      
+"key": "猫眼",      
+"name": "猫眼",      
+"type": 1,      
+"api": "https://bfzy2.tv/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://jx.maoyanjx.top/player/?url="    
+},{
+      "key": "天涯",
+      "name": "天涯",
+      "type": 1,
+      "api": "https://tyyszyapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "changeable": 1,
+      "playurl": "json:https://tyyszywjx.com/?url="
+    },
+	{      
+"key": "非凡",      
+"name": "非凡",      
+"type": 1,      
+"api": "http://api.ffzyapi.com/api.php/provide/vod",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://svip.ffzyplay.com/?url="    
+},{      
+"key": "量子",      
+"name": "量子",      
+"type": 1,      
+"api": "https://lzzyapi.com/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://lziplayer.com/?url="    
+},
+	{      
+"key": "牛牛",      
+"name": "牛牛",      
+"type": 1,      
+"api": "https://api.niuniuzy.me/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://jiexi.niuniuzy.org/m3u8/?url="    
+},
+	{      
+"key": "ok",      
+"name": "OK",      
+"type": 1,      
+"api": "http://api.okzyw.net/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://jiexi.okzyw.org/m3u8/?url="    
+},
+	{      
+"key": "无尽",      
+"name": "无尽",      
+"type": 1,      
+"api": "https://api.wujinapi.me/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://jx.xllmcms.com/dplayer/?url="    
+},
+	{
       "key": "环亚",
       "name": "环亚",
       "type": 0,
@@ -92,19 +153,7 @@
       "quickSearch": 1,
       "filterable": 0
     },
-{
-           "key": "小文",
-      "name": "🐷赛文速播",
-      "type": 1,
-      "api": "https://cj.wanbu.cc/api.php/provide/vod/",
-      "playUrl": "https://cj.wanbu.cc/jmza.php?url=",
-      "categories": [
-        "电影",
-        "电视剧",
-        "动漫",
-        "综艺"
-      ]
-     },
+
     {
       "key": "美少女",
       "name": "美少女",
