@@ -1,4 +1,4 @@
-{"spider":"./jar/0606.jar;md5;3A017244A8B8691E10152BBCA9C4DE6F",
+{"spider":"./jar/0606.jar",
 "sites":[{"key": "索尼",
             "name": "🌸VIP专享1080P-B",
             "type": 1,
@@ -75,6 +75,14 @@
         "体育赛事",
         "海外剧"
       ]
+    },{
+      "key": "暴风",
+      "name": "暴风1",
+      "type": 1,
+      "api": "https://bfzy2.tv/api.php/provide/vod/",
+      "searchable": 1,
+      "changeable": 1,
+      "playurl": "json:https://vip.vipuuvip.com/?url="
     },{
       "key": "环亚",
       "name": "环亚",
