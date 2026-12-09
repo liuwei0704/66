@@ -144,6 +144,15 @@
 "changeable": 1,      
 "playurl": "json:https://jx.xllmcms.com/dplayer/?url="    
 },
+	{      
+"key": "快车",      
+"name": "快车",      
+"type": 1,      
+"api": "https://kuaichezy.com/api.php/provide/vod",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://jiexi.kuaichezy.info/m3u8/?url="    
+},
 	{
       "key": "环亚",
       "name": "环亚",
