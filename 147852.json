@@ -153,6 +153,132 @@
 "changeable": 1,      
 "playurl": "json:https://jiexi.kuaichezy.info/m3u8/?url="    
 },
+	{      
+"key": "最大",      
+"name": "最大",      
+"type": 1,      
+"api": "https://api.zuidapi.com/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://jx.zdplay.cc/m3u8Player/?url="    
+},
+	{      
+"key": "如意",      
+"name": "如意",      
+"type": 1,      
+"api": "https://www.ryzy.tv/api.php/provide/vod",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://ruyiplayer.com?url="    
+},
+	{      
+"key": "魔都",      
+"name": "魔都",      
+"type": 1,      
+"api": "https://www.mdzyapi.com/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://www.modujiexi66.com/?url="    
+},
+	{      
+"key": "鸭鸭",      
+"name": "鸭鸭",      
+"type": 1,      
+"api": "https://cj.yayazy.net/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://jx.yayazy.cc/m3u8/?url="    
+},
+	{      
+"key": "豪华",      
+"name": "豪华",      
+"type": 1,      
+"api": "https://hhzyapi.com/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://hhzyjiexi.com/play/?url="    
+},
+	{      
+"key": "人人",      
+"name": "人人",      
+"type": 1,      
+"api": "http://43.139.196.163:31308/gather/json",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": ""    
+},
+	{      
+"key": "天堂",      
+"name": "天堂",      
+"type": 1,      
+"api": "https://api.dyttcj.com/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://vod.dyttjiexi.com/?url="    
+},
+	{      
+"key": "极速",      
+"name": "极速",      
+"type": 1,      
+"api": "https://jszyapi.com/api.php/provide/vod",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://jisuzyjx.com/play/?url="    
+},
+	{      
+"key": "红牛",      
+"name": "红牛",      
+"type": 1,      
+"api": "https://www.hongniuzy2.com/api.php/provide/vod/",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://www.hnjiexi.com/m3u8/?url="    
+},
+	{      
+"key": "新浪0",      
+"name": "新浪",      
+"type": 1,      
+"api": "https://api.xinlangapi.me/xinlangapi.php/provide/vod",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://www.xinlangjiexi.com/m3u8/?url="    
+},
+	{      
+"key": "苏波",      
+"name": "速播",      
+"type": 1,      
+"api": "https://subocj.com/api.php/provide/vod",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://subojiexi.com/play/?url="    
+},
+		{      
+"key": "爱孔",      
+"name": "爱酷0",      
+"type": 1,      
+"api": "https://ikunzyapi.com/api.php/provide/vod",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://www.ikdmjx.com/?url="    
+},
+	{      
+"key": "u库",      
+"name": "u库",      
+"type": 1,      
+"api": "https://api.ukuapi88.com/api.php/provide/vod",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://api.ukubf.com/m3u8/?url="    
+},
+	{      
+"key": "樱花",      
+"name": "樱花",      
+"type": 1,      
+"api": "https://yhzy.cc/api.php/provide/vod",      
+"searchable": 1,      
+"changeable": 1,      
+"playurl": "json:https://jx.yhzybf.com/player/jx.php?url="    
+},
 	{
       "key": "环亚",
       "name": "环亚",
