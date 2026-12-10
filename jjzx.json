@@ -150,9 +150,9 @@
 "type": 3        
 },
 		{            
-"key": "1234",            
-"name": "1234影视",            
-"api": "./PY/1234影视.py",            
+"key": "新剧集",            
+"name": "新剧集影视",            
+"api": "./PY/新劇集影院.py",            
 "filterable": 1,            
 "quickSearch": 1,            
 "searchable": 1,            
