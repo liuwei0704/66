@@ -150,9 +150,9 @@
 "type": 3        
 },
 		{            
-"key": "猎手",            
-"name": "猎手影视",            
-"api": "./PY/电影猎手.py",            
+"key": "1234",            
+"name": "1234影视",            
+"api": "./PY/1234影视.py",            
 "filterable": 1,            
 "quickSearch": 1,            
 "searchable": 1,            
