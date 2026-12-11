@@ -15,6 +15,7 @@
         "name": "瓜子💡影视",
         "type": 3,
         "api": "csp_Gz360",
+		 "jar": "https://gitee.com/lwlxh/tvhome/raw/master/lw.jar",
         "searchable": 1,
         "quickSearch": 1,
         "filterable": 1
