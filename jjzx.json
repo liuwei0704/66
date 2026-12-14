@@ -158,6 +158,20 @@
 "searchable": 1,            
 "type": 3        
 },
+		 {
+      "key": "巨量吧",
+      "name": "🏃‍♀️巨量",
+      "type": 3,
+      "api": "csp_XBPQ",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "ext": {
+        
+        "分类url": "https://juliang.app/library?category={cateId}",
+        "分类": "电影$1#电视剧$2#综艺$4#动漫$3#伦理$190"
+      }
+    },
 		{            
 "key": "看剧ai",            
 "name": "看剧ai影视",            
