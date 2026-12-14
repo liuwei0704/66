@@ -468,8 +468,8 @@
 "filterable": 1,            
 "ext": {     
 	
-"分类url": "https://sk100.tv/type/{cateId}-{catePg}.html",                
-"分类": "电影$20#电视剧$21#动漫$23#综艺$22#午夜$24"            
+"分类url": "https://18ha.com/vodshow/{cateId}-{area}--{class}-----{catePg}---{year}.html",                
+"分类": "电影$20#电视剧$21#动漫$23#综艺$22#短剧$24"            
 }        
 },
 	 {
