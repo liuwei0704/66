@@ -167,6 +167,15 @@
 "searchable": 1,            
 "type": 3        
 },
+		{            
+"key": "看剧ai2",            
+"name": "看剧ai2影视",            
+"api": "https://bitbucket.org/guot55/bhmb/raw/e909e9f58b6422c7ec1c5693c78cc8da3911388f/TVBoxOSC/tvbox/py/kjai.py",            
+"filterable": 1,            
+"quickSearch": 1,            
+"searchable": 1,            
+"type": 3        
+},
 		{"key":"极光","name":"极光","type":3,"searchable":1,"quickSearch":1,"changeable":0,"api":"./js/极光.js"},
 		{"key":"大米","name":"大米","type":3,"searchable":1,"quickSearch":1,"changeable":0,"api":"./js/大米.js"},
 		 
