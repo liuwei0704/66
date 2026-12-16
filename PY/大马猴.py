@@ -29,7 +29,7 @@ class _HTMLTextExtractor(HTMLParser):
 
 class Spider(Spider):
     def __init__(self):
-        self.host = 'https://dmhyy.com'
+        self.host = 'https://skykb.com'
         # 大马猴真实分类 ID 来自网页 /type/xx 和 XHR 返回：
         # /type/23 电影，/type/22 剧集，/type/24 动漫，/type/25 综艺
         self.classes = [
@@ -60,7 +60,7 @@ class Spider(Spider):
 
     def _ensure_ready(self):
         if not getattr(self, 'host', ''):
-            self.host = 'https://dmhyy.com'
+            self.host = 'https://skykb.com'
         self.host = self.host.rstrip('/')
 
     def getName(self):
