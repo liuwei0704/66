@@ -1,33 +1,38 @@
 # coding=utf-8
 """
-旺红影视 — TVBox / FongMi T3(type=3) 爬虫源
-站点：https://www.wanghonghulan.com  （MacCMS 系标准 HTML 影视站）
+旺红影视（www.wanghonghulan.com）Spider，MacCMS HTML。
 
-要点
-- HTTP 会 302 跳 HTTPS，全程 https 直连。
-- 首页/分类/详情页无需任何 cookie，直接可取（已实测 200）。
-- 分类页：/movtype/{tid}/{pg}.html；列表卡片在 li_img / li_text 结构内，
-  顶部热搜导航 anchor 不在 li_img 内，天然跳过。
-- 详情页：/movdetail/{id}.html；多线路在 span#line-N(线路名) + dd.line-N(剧集) 内，
-  剧集 anchor 的 href 即 /movplay/{id}/{源}/{集}.html，直接取用无需自行拼接。
-- 播放解析链（已实测打通）：
-    1) GET movplay 页 → iframe src = https://ttss.langfeng888.com/d5xc/player.html?v={HEX}
-    2) 从 player.html 取 proxy 接口基址（根路径 /proxy/），GET {origin}/proxy/{HEX}
-       → JSON {"code":200,"url":"<直链>"}
-    3) 直链多为 douyinvod mp4（206 可达，禁带 Referer，带 Referer 反而 403）。
-  playerContent 回 parse:0 直链，header 只带 UA。
-- 搜索有人机验证：直连 /search 会 302 到 /human-check。
-  预热：GET /human-check?return=... 取 challenge → POST /human-check/verify
-  → 拿 maccms_human_permit cookie（3 小时）→ 带 cookie 请求 search。
-- 契约：返回原生 dict/list；vod_play_from / vod_play_url 以 $$$ 严格对齐；
-  homeContent 与 __init__ 零网络、分类静态硬编码。
+① 站点形态
+分类 /movtype/{tid}/{pg}.html，详情 /movdetail/{id}.html，
+播放 /movplay/{id}/{源}/{集}.html。站點新增 Edge Node JS 挑戰
+（ui-uam-box/ge_ua_p，2026-12-18 實測全站攔截），直連失敗走
+WebView 過盾（技能包方案，真頁判據 li_img/movdetail/movplay）。
+
+② 播放鏈路
+movplay 頁 iframe player.html?v=HEX → /proxy/{HEX} JSON 直鏈
+（douyinvod mp4，禁帶 Referer），播放時現取。
+
+③ 列表解析手法
+li_img/li_text 卡片，跳過熱搜導航。
+
+④ 分類手法
+電影/連續劇/綜藝/動漫/短劇，子分類作類型篩選替換 tid。
+
+⑤ 典型故障與定位
+- 全空看 [wanghong] cf stage 日誌；搜索另有人機驗證 permit cookie。
+- 換域 extend 傳 {"host":...}（未實作時改 MAIN）。
+
+⑥ 約束
+搜索關鍵詞原樣傳站；header 回 dict；日志只打 stage。
 """
 import re
 import time
 import base64
 import json as _json
+json = _json
 import html as _html
-from urllib.parse import quote, urlparse, parse_qs
+from urllib.parse import quote, urlparse, parse_qs, urlsplit
+import threading
 
 try:
     from base.spider import Spider as BaseSpider
@@ -83,6 +88,10 @@ class Spider(BaseSpider):
             "Referer": MAIN + "/",
         }
         self._permit = None
+        self.host = MAIN
+        self.header = self.headers
+        self._cookie = ""
+        self._cf_lock = threading.Lock()
         return self
 
     def getName(self):
@@ -114,9 +123,402 @@ class Spider(BaseSpider):
                                timeout=20, allow_redirects=allow_redirects)
             if not r:
                 return ""
-            return r.text or ""
+            text = r.text or ""
+        except Exception as e:
+            self._log("req err=" + type(e).__name__ + " " + str(e)[:100])
+            text = ""
+        if not is_post and MAIN in url and \
+                (not text or self._is_cf_challenge(text)):
+            self._log("cf stage=challenge len=%d" % len(text or ""))
+            with self._cf_lock:
+                html = self._cf_bypass(url)
+            return html or text
+        return text
+
+    def _log(self, stage, err=None):
+        try:
+            print("[wanghong] %s%s" % (stage, " " + type(err).__name__ if err else ""))
         except Exception:
+            pass
+
+    # ---------- Cloudflare 過盾（技能包 cloudflare_webview_bypass） ----------
+    def _is_cf_challenge(self, text):
+        body = str(text or "").lower()
+        if len(body) > 30000 or "li_img" in body:
+            return False
+        marks = ("cf_chl_opt", "just a moment", "attention required",
+                 "ui-uam-box", "ge_ua_p",
+                 "checking your browser")
+        return any(m in body for m in marks) or \
+            ("challenge-platform" in body and "cloudflare" in body)
+
+    def _looks_like_real_page(self, text):
+        body = str(text or "")
+        if not body or self._is_cf_challenge(body):
+            return False
+        return "li_img" in body or "/movie/" in body or len(body) > 30000
+
+    def _session_path(self):
+        if getattr(self, "_session_file", ""):
+            return self._session_file
+        import os
+        try:
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+        except Exception:
+            base_dir = "/storage/emulated/0/VodPlus/LocalFiles/py_18"
+        self._session_file = os.path.join(base_dir, ".wanghong_webview_session.json")
+        return self._session_file
+
+    def _ensure_session(self):
+        if getattr(self, "_session_loaded", False):
+            return
+        self._session_loaded = True
+        try:
+            import os
+            if not os.path.isfile(self._session_path()):
+                return
+            with open(self._session_path(), "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                self._cookie = str(data.get("cookie") or "")
+                ua = str(data.get("ua") or "")
+                if ua:
+                    self.header["User-Agent"] = ua
+        except Exception:
+            pass
+
+    def _save_session(self):
+        try:
+            import os
+            if not self._cookie:
+                return
+            tmp = self._session_path() + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"cookie": self._cookie,
+                           "ua": self.header.get("User-Agent", "")}, f)
+            os.replace(tmp, self._session_path())
+        except Exception:
+            pass
+
+    @staticmethod
+    def _cookie_names(cookie):
+        names = []
+        for part in str(cookie or "").split(";"):
+            name = part.strip().partition("=")[0].strip()
+            if name and name not in names:
+                names.append(name)
+        return names
+
+    def _cookie_forms(self, target_url):
+        host = urlsplit(self.host).netloc
+        forms = [target_url, self.host + "/", self.host,
+                 "https://www." + host + "/", "https://www." + host]
+        seen, out = set(), []
+        for u in forms:
+            if u and u not in seen:
+                seen.add(u)
+                out.append(u)
+        return out
+
+    def _read_cookies(self, manager, target_url):
+        try:
+            manager.flush()
+        except Exception:
+            pass
+        merged = {}
+        for u in self._cookie_forms(target_url):
+            try:
+                c = str(manager.getCookie(u) or "")
+            except Exception:
+                c = ""
+            for part in c.split(";"):
+                part = part.strip()
+                name = part.partition("=")[0].strip()
+                if name and "=" in part:
+                    merged[name] = part
+        return "; ".join(merged.values())
+
+    def _cf_activity(self):
+        from java import jclass
+
+        def is_activity(obj):
+            if obj is None:
+                return False
+            try:
+                from android.app import Activity
+                return isinstance(obj, Activity)
+            except Exception:
+                pass
+            try:
+                return bool(jclass("android.app.Activity").isInstance(obj))
+            except Exception:
+                return False
+
+        try:
+            from java.lang import Class
+            cls = Class.forName("android.app.ActivityThread")
+            thread = cls.getMethod("currentActivityThread", None).invoke(None, None)
+            field = cls.getDeclaredField("mActivities")
+            field.setAccessible(True)
+            for record in field.get(thread).values().toArray():
+                try:
+                    rc = record.getClass()
+                    paused = rc.getDeclaredField("paused")
+                    paused.setAccessible(True)
+                    if paused.getBoolean(record):
+                        continue
+                    af = rc.getDeclaredField("activity")
+                    af.setAccessible(True)
+                    act = af.get(record)
+                    if is_activity(act):
+                        return act, "activity"
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        try:
+            from com.fongmi.android.tv import App
+            act = App.get().getActivity()
+            if is_activity(act):
+                return act, "activity"
+        except Exception:
+            pass
+        try:
+            from android.app import ActivityThread
+            app = ActivityThread.currentActivityThread().getApplication()
+            if app is not None:
+                return app, "application"
+        except Exception:
+            pass
+        return None, "none"
+
+    def _webview_get(self, target_url, silent_only=False):
+        import threading
+        self._cf_last_reason = ""
+        try:
+            from java import jclass, dynamic_proxy
+            from java.lang import Runnable
+            from android.webkit import ValueCallback
+            from android.os import Handler, Looper
+        except Exception as e:
+            self._log("cf stage=import err=" + type(e).__name__)
+            self._cf_last_reason = "import"
             return ""
+        wait = threading.Event()
+        state = {"html": "", "dialog": None, "web": None, "done": False,
+                 "ticks": 0, "extracting": False, "shown": False,
+                 "can_show": False, "reason": ""}
+        refs = {}
+        self._cf_refs = refs
+        try:
+            handler = Handler(Looper.getMainLooper())
+        except Exception as e:
+            self._log("cf stage=handler err=" + type(e).__name__)
+            self._cf_last_reason = "handler"
+            return ""
+        outer = self
+
+        def build():
+            try:
+                act, kind = outer._cf_activity()
+                outer._log("cf stage=context kind=%s" % kind)
+                if act is None or (kind == "activity" and act.isFinishing()):
+                    state["reason"] = "no_activity"
+                    wait.set()
+                    return
+                WebView = jclass("android.webkit.WebView")
+                WebViewClient = jclass("android.webkit.WebViewClient")
+                CookieManager = jclass("android.webkit.CookieManager")
+                AlertDialog = jclass("android.app.AlertDialog")
+                OnClick = jclass("android.content.DialogInterface$OnClickListener")
+                ViewGroup = jclass("android.view.ViewGroup")
+                manager = CookieManager.getInstance()
+                manager.setAcceptCookie(True)
+                if outer._cookie:
+                    for part in outer._cookie.split(";"):
+                        part = part.strip()
+                        if "=" in part:
+                            manager.setCookie(outer.host, part)
+                            manager.setCookie(target_url, part)
+                    manager.flush()
+                web = WebView(act)
+                state["web"] = web
+                refs["web"] = web
+                manager.setAcceptThirdPartyCookies(web, True)
+                settings = web.getSettings()
+                settings.setJavaScriptEnabled(True)
+                settings.setDomStorageEnabled(True)
+                settings.setDatabaseEnabled(True)
+                settings.setLoadWithOverviewMode(True)
+                settings.setUseWideViewPort(True)
+                try:
+                    ua = str(settings.getUserAgentString() or "")
+                    if ua:
+                        outer.header["User-Agent"] = ua
+                except Exception:
+                    pass
+                client = WebViewClient()
+                refs["client"] = client
+                web.setWebViewClient(client)
+                try:
+                    density = act.getResources().getDisplayMetrics().density
+                except Exception:
+                    density = 2.0
+                web.setLayoutParams(ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    int(180 * density + 0.5)))
+
+                def finish(success, reason=""):
+                    if state["done"]:
+                        return
+                    state["done"] = True
+                    state["reason"] = reason
+                    if success:
+                        ck = outer._read_cookies(manager, target_url)
+                        if ck:
+                            outer._cookie = ck
+                            outer._save_session()
+                        outer._log("cf stage=webview_html ok=True body_len=%d names=%d shown=%s"
+                                   % (len(state["html"]), len(outer._cookie_names(ck)), state["shown"]))
+                    try:
+                        web.stopLoading()
+                        web.destroy()
+                    except Exception:
+                        pass
+                    if state["dialog"] is not None:
+                        try:
+                            state["dialog"].dismiss()
+                        except Exception:
+                            pass
+                    wait.set()
+
+                def show_dialog():
+                    if state["done"] or state["shown"] or not state["can_show"]:
+                        return
+                    try:
+                        state["dialog"].show()
+                        state["shown"] = True
+                        outer._log("cf stage=dialog_shown tick=%d" % state["ticks"])
+                    except Exception as e:
+                        state["can_show"] = False
+                        state["dialog"] = None
+                        outer._log("cf stage=dialog_fallback_offscreen err=" + type(e).__name__)
+
+                def extract_html(force=False):
+                    if state["done"] or state["extracting"]:
+                        return
+                    state["extracting"] = True
+
+                    class HtmlCallback(dynamic_proxy(ValueCallback)):
+                        def onReceiveValue(self, value):
+                            state["extracting"] = False
+                            try:
+                                raw = str(value or "")
+                                html_text = json.loads(raw) if raw else ""
+                                if not isinstance(html_text, str):
+                                    html_text = str(html_text or "")
+                                if outer._looks_like_real_page(html_text):
+                                    state["html"] = html_text
+                                    finish(True)
+                                    return
+                                if state["ticks"] >= 6:
+                                    show_dialog()
+                            except Exception as e:
+                                outer._log("cf stage=grab err=" + type(e).__name__)
+
+                    callback = HtmlCallback()
+                    refs["callback"] = callback
+                    try:
+                        web.evaluateJavascript(
+                            "(function(){return document.documentElement.outerHTML;})()",
+                            callback)
+                    except Exception as e:
+                        state["extracting"] = False
+                        outer._log("cf stage=grab err=" + type(e).__name__)
+
+                class Listener(dynamic_proxy(OnClick)):
+                    def __init__(self, positive):
+                        super().__init__()
+                        self.positive = positive
+
+                    def onClick(self, dialog, which):
+                        if self.positive:
+                            extract_html(True)
+                        else:
+                            finish(False, "cancelled")
+
+                class Poll(dynamic_proxy(Runnable)):
+                    def run(self):
+                        if state["done"]:
+                            return
+                        state["ticks"] += 1
+                        if state["ticks"] >= 2:
+                            extract_html(False)
+                        if state["done"]:
+                            return
+                        max_ticks = 18 if silent_only else (130 if state["can_show"] else 36)
+                        if state["ticks"] >= max_ticks:
+                            finish(False, "timeout" if state["shown"] else "offscreen_no_html")
+                            return
+                        handler.postDelayed(self, 700)
+
+                poll = Poll()
+                refs["poll"] = poll
+                if kind == "activity" and not silent_only:
+                    try:
+                        positive = Listener(True)
+                        negative = Listener(False)
+                        refs["listener"] = (positive, negative)
+                        builder = AlertDialog.Builder(act)
+                        builder.setTitle("验证（完成后自动关闭）")
+                        builder.setView(web)
+                        builder.setPositiveButton("完成", positive)
+                        builder.setNegativeButton("取消", negative)
+                        dialog = builder.create()
+                        dialog.setCanceledOnTouchOutside(False)
+                        state["dialog"] = dialog
+                        refs["dialog"] = dialog
+                        state["can_show"] = True
+                    except Exception as e:
+                        state["can_show"] = False
+                        outer._log("cf stage=dialog_fallback_offscreen err=" + type(e).__name__)
+                web.loadUrl(target_url)
+                handler.postDelayed(poll, 500)
+            except Exception as e:
+                outer._log("cf stage=context err=" + type(e).__name__)
+                if not state["reason"]:
+                    state["reason"] = "offscreen_no_html"
+                wait.set()
+
+        class BuildImpl(dynamic_proxy(Runnable)):
+            def run(self):
+                build()
+
+        refs["build"] = BuildImpl()
+        try:
+            handler.post(refs["build"])
+        except Exception as e:
+            self._log("cf stage=post err=" + type(e).__name__)
+            self._cf_last_reason = "handler"
+            return ""
+        if not wait.wait(20 if silent_only else 95):
+            self._log("cf stage=poll err=WaitTimeout")
+            state["reason"] = state["reason"] or "timeout"
+        html_text = state["html"] or ""
+        if html_text and self._looks_like_real_page(html_text):
+            return html_text
+        self._cf_last_reason = state["reason"] or "offscreen_no_html"
+        self._log("cf stage=poll err=NoHtml reason=%s" % self._cf_last_reason)
+        return ""
+
+    def _cf_bypass(self, target_url, silent_only=False):
+        self._log("cf stage=bypass_start")
+        html_text = self._webview_get(target_url, silent_only=silent_only)
+        if html_text:
+            self._log("cf stage=done via=webview")
+            return html_text
+        self._log("cf stage=dialog_got ok=False reason=%s" % getattr(self, "_cf_last_reason", ""))
+        return ""
 
     # ===================== 解析助手 =====================
     @staticmethod
@@ -391,29 +793,13 @@ class Spider(BaseSpider):
         return {"maccms_human_permit": p} if p else None
 
     def searchContent(self, key, quick, pg="1"):
+        # 站點搜索 403（瀏覽器實測，站點問題），直接回空不觸發過盾
         try:
             pg = int(str(pg) or "1")
         except Exception:
             pg = 1
-        if pg < 1:
-            pg = 1
-        key = str(key or "")
-        token = base64.urlsafe_b64encode(key.encode("utf-8")).decode().rstrip("=")
-        path = "/search/%s/%d.html" % (token, pg)
-
-        self._ensure_permit(path)
-        h = self._req(MAIN + path, cookies=self._permit_cookie())
-        # 被拦则重取 permit 再试一次
-        if (not h) or ("human-check" in h) or ("li_img" not in h):
-            self._permit = None
-            self._ensure_permit(path)
-            h = self._req(MAIN + path, cookies=self._permit_cookie())
-
-        lst = self._parse_list(h)
-        return {"list": lst, "page": pg,
-                "pagecount": pg + 1 if lst else pg,
-                "limit": len(lst) if lst else 24,
-                "total": max(len(lst) * (pg + 1), len(lst))}
+        return {"list": [], "page": pg, "pagecount": pg,
+                "limit": 24, "total": 0}
 
     # ===================== 播放 =====================
     def _resolve_play(self, movplay_url):
