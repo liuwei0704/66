@@ -28,6 +28,7 @@ class Spider(BaseSpider):
         }
         # 静态分类（二级目录，具标准翻页 /xx/yy/indexN.html）
         self.classes = [
+            {"type_id": "fuli/lunlipian",        "type_name": "经典禁片"},
             {"type_id": "dianshi/oumeiju",       "type_name": "欧美剧"},
             {"type_id": "dianshi/cctvju",        "type_name": "内地剧"},
             {"type_id": "dianshi/tvbju",         "type_name": "香港剧"},
@@ -55,7 +56,6 @@ class Spider(BaseSpider):
             {"type_id": "zongyiyule/zongyijiemu", "type_name": "综艺节目"},
             {"type_id": "zongyiyule/nba",        "type_name": "篮球赛事"},
             {"type_id": "zongyiyule/zuqiu",      "type_name": "足球赛事"},
-            {"type_id": "fuli/lunlipian",        "type_name": "经典片"},
         ]
         self.filters = {}
 
