@@ -1,502 +1,353 @@
 # -*- coding: utf-8 -*-
-# 大马猴影视 - x-client播放线路修复版
-# 适配绿豆 TVBox / OK影视
-# 分类接口: /api.php/web/filter/vod?type_id=23/22/24/25&page=1&sort=hits
-# 详情接口: /api.php/web/vod/get_detail?vod_id=xxx
-# 聚合线路: /api.php/web/internal/search_aggregate?vod_id=xxx  优先提取 m3u8 直链
-
-import sys
-sys.path.append('..')
-
+# 大马猴影视(https://dmhyy.com) TVBox 爬虫
+# 站点为 Vue SPA，后端 JSON 接口需 SHA-256 签名头；
+# 播放地址为 dmh1.* 令牌，需走 /api.php/web/decode/url(POST protobuf) 换取真实 m3u8。
 import json
-import re
-from urllib.parse import urlencode, quote
-from html.parser import HTMLParser
+import time
+import hashlib
+import secrets
+
 from base.spider import Spider
 
 
-class _HTMLTextExtractor(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self._text = []
-
-    def handle_data(self, data):
-        self._text.append(data)
-
-    def get_text(self):
-        return ''.join(self._text)
-
-
 class Spider(Spider):
-    def __init__(self):
-        self.host = 'https://skykb.com'
-        # 大马猴真实分类 ID 来自网页 /type/xx 和 XHR 返回：
-        # /type/23 电影，/type/22 剧集，/type/24 动漫，/type/25 综艺
-        self.classes = [
-            {'type_id': '23', 'type_name': '电影'},
-            {'type_id': '22', 'type_name': '剧集'},
-            {'type_id': '24', 'type_name': '动漫'},
-            {'type_id': '25', 'type_name': '综艺'},
-        ]
-        self.web_sign = ''
-        # 缓存每页数据，用于翻页时保持一致性
-        self._page_cache = {}
+    '''
+    配置示例：
+    {
+        "key": "dmhyy",
+        "name": "大马猴",
+        "type": 3,
+        "api": ".所在路径/大马猴.py",
+        "searchable": 1,
+        "quickSearch": 1,
+        "filterable": 1,
+        "changeable": 1,
+        "ext": {
+            "site": "https://dmhys.cc"
+        }
+    },
+    ext.site 可填备用域名（首页 siteConfig.domain 给出的 https://dmhys.cc）
+    '''
 
-    def init(self, extend=''):
-        try:
-            if extend:
-                if isinstance(extend, dict):
-                    ext = extend
-                else:
-                    text = str(extend).strip()
-                    ext = json.loads(text) if text.startswith('{') else {'site': text}
-                site = ext.get('site') or ext.get('host') or ''
+    def init(self, extend=""):
+        self.host = "https://dmhyy.com"
+        if extend:
+            try:
+                site = (json.loads(extend).get('site') or '').split(',')[0].strip()
                 if site:
-                    self.host = str(site).split(',')[0].strip().rstrip('/')
-                self.web_sign = ext.get('web-sign') or ext.get('web_sign') or self.web_sign
-        except Exception:
-            pass
-        return None
-
-    def _ensure_ready(self):
-        if not getattr(self, 'host', ''):
-            self.host = 'https://skykb.com'
-        self.host = self.host.rstrip('/')
+                    self.host = site.rstrip('/')
+            except Exception:
+                pass
+        # 站点 web 端内置的客户端凭据
+        self.aid = "cde75dbd61ce274e07e8ce29"
+        self.finger = "505a0e62069a061e07698eb4b6327d88"
+        self.sk = "9b1fccddb6f8e1b385de7e6e736e050144a7f3a208130fff"
+        self.ver = "1"
+        self.ua = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                   '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36')
+        self.srcMap = {}
+        self.print_log = False
 
     def getName(self):
-        return '大马猴影视'
+        return "大马猴"
+
+    def isVideoFormat(self, url):
+        pass
+
+    def manualVideoCheck(self):
+        pass
 
     def destroy(self):
         pass
 
-    def isVideoFormat(self, url):
-        return bool(re.search(r'\.(m3u8|mp4|flv|mkv|avi)(\?|#|$|\s)', str(url or ''), re.I))
-
-    def manualVideoCheck(self):
-        return False
-
-    def localProxy(self, param):
-        return None
-
-    def _headers(self, referer=''):
-        self._ensure_ready()
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36',
-            'Accept': 'application/json, text/plain, */*',
-            'Accept-Language': 'zh-CN,zh;q=0.9',
-            'Referer': referer or (self.host + '/'),
-            'x-platform': 'web',
-            'x-requested-with': 'XMLHttpRequest',
-        }
-        if getattr(self, 'web_sign', ''):
-            headers['web-sign'] = self.web_sign
-        return headers
-
-    def _api_get(self, path, params=None, referer=''):
-        self._ensure_ready()
-        params = params or {}
-        qs = urlencode(params, doseq=True)
-        url = self.host + path + (('?' + qs) if qs else '')
-        try:
-            r = self.fetch(url, headers=self._headers(referer), timeout=12)
-            text = getattr(r, 'text', '') or getattr(r, 'content', b'')
-            if isinstance(text, bytes):
-                text = text.decode('utf-8', errors='ignore')
-            if not text:
-                return {}
-            return json.loads(text)
-        except Exception:
-            return {}
-
-    def _clean_text(self, s):
-        s = str(s or '')
-        s = re.sub(r'<[^>]+>', ' ', s)
-        s = s.replace('&nbsp;', ' ')
-        return re.sub(r'\s+', ' ', s).strip()
-
-    def _html2text(self, html):
-        try:
-            p = _HTMLTextExtractor()
-            p.feed(str(html or ''))
-            return self._clean_text(p.get_text())
-        except Exception:
-            return self._clean_text(html)
-
-    def _as_list(self, data):
-        if isinstance(data, list):
-            return data
-        if isinstance(data, dict):
-            for k in ('data', 'list', 'items', 'records', 'rows', 'vod_list'):
-                v = data.get(k)
-                if isinstance(v, list):
-                    return v
-                if isinstance(v, dict):
-                    vv = self._as_list(v)
-                    if vv:
-                        return vv
-        return []
-
-    def _vod_item(self, item):
-        if not isinstance(item, dict):
-            return None
-        vid = item.get('vod_id') or item.get('id') or item.get('vodId')
-        name = item.get('vod_name') or item.get('name') or item.get('title')
-        if not vid or not name:
-            return None
-        area = item.get('vod_area', '')
-        cls = item.get('vod_class', '')
-        if isinstance(area, list):
-            area = ','.join([str(x) for x in area if x])
-        if isinstance(cls, list):
-            cls = ','.join([str(x) for x in cls if x])
-        return {
-            'vod_id': str(vid),
-            'vod_name': self._clean_text(name),
-            'vod_pic': str(item.get('vod_pic') or item.get('pic') or item.get('cover') or ''),
-            'vod_remarks': str(item.get('vod_remarks') or item.get('remarks') or item.get('vod_douban_score') or item.get('vod_year') or ''),
-            'vod_year': str(item.get('vod_year') or ''),
-            'type_name': self._clean_text(item.get('type_name') or cls or ''),
-            'vod_area': self._clean_text(area),
-        }
-
-    def _vod_list(self, data):
-        arr = self._as_list(data)
-        out = []
-        seen = set()
-        for item in arr:
-            v = self._vod_item(item)
-            if not v:
-                continue
-            if v['vod_id'] in seen:
-                continue
-            seen.add(v['vod_id'])
-            out.append(v)
-        return out
-
-    def _category_match(self, item, real_tid):
-        if not isinstance(item, dict):
-            return False
-        real_tid = str(real_tid)
-        item_tid = str(item.get('type_id') or item.get('typeId') or item.get('tid') or '')
-        if item_tid == real_tid:
-            return True
-        name = str(item.get('type_name') or '')
-        class_value = item.get('vod_class') or []
-        if isinstance(class_value, list):
-            cls = ','.join([str(x) for x in class_value if x])
-        else:
-            cls = str(class_value or '')
-        text = name + ',' + cls
-        if real_tid == '23':
-            return ('电影' in text or '动作片' in text or '剧情片' in text or '喜剧片' in text) and '电视剧' not in text
-        if real_tid == '22':
-            return any(k in text for k in ('剧集', '电视剧', '国产剧', '连续剧', '韩剧', '陆剧', '欧美剧', '日剧'))
-        if real_tid == '24':
-            return '动漫' in text or '动画' in text or '国产动漫' in text or '日韩动漫' in text
-        if real_tid == '25':
-            return '综艺' in text or '真人秀' in text
-        return True
-
-    def _filter_items_by_category(self, data, real_tid):
-        arr = self._as_list(data)
-        return [x for x in arr if self._category_match(x, real_tid)]
-
     def homeContent(self, filter):
-        return {'class': self.classes, 'filters': {}}
+        resp = self.getJson("/api.php/web/index/home", {})
+        data = resp.get('data') or {}
+        result = {}
+        classes = []
+        filters = {}
+        sort_values = [
+            {"n": "最近更新", "v": "time"},
+            {"n": "最多播放", "v": "hits"},
+            {"n": "评分最高", "v": "score"},
+        ]
+        for c in data.get('categories') or []:
+            name = str(c.get('type_name') or '')
+            if not name:
+                continue
+            # 列表接口只认 type_name，因此直接用中文名作为 type_id
+            classes.append({'type_id': name, 'type_name': name})
+            fo = c.get('filter_options') or {}
+            f = []
+            if fo.get('class'):
+                f.append({"key": "class", "name": "类型",
+                          "value": [{"n": "全部", "v": ""}] + [{"n": i, "v": i} for i in fo['class']]})
+            if fo.get('area'):
+                f.append({"key": "area", "name": "地区",
+                          "value": [{"n": "全部", "v": ""}] + [{"n": i, "v": i} for i in fo['area']]})
+            if fo.get('year'):
+                f.append({"key": "year", "name": "年份",
+                          "value": [{"n": "全部", "v": ""}] + [{"n": str(i), "v": str(i)} for i in fo['year']]})
+            f.append({"key": "sort", "name": "排序", "value": sort_values})
+            filters[name] = f
+        result['class'] = classes
+        if filter:
+            result['filters'] = filters
+        return result
 
     def homeVideoContent(self):
-        j = self._api_get('/api.php/web/filter/vod', {
-            'type_id': '23',
-            'page': '1',
-            'sort': 'hits'
-        }, self.host + '/type/23')
-        return {'list': self._vod_list(j)}
+        resp = self.getJson("/api.php/web/index/home", {})
+        data = resp.get('data') or {}
+        vods = self.getvod(data.get('recommend') or [])
+        if not vods:
+            for c in data.get('categories') or []:
+                vods.extend(self.getvod(c.get('videos') or []))
+        return {'list': vods}
 
     def categoryContent(self, tid, pg, filter, extend):
-        self._ensure_ready()
-        page = str(pg or '1')
-        sort = 'hits'
-        if isinstance(extend, dict):
-            sort = extend.get('sort') or extend.get('by') or sort
-
-        tid_map = {'1': '23', '2': '22', '3': '24', '4': '25'}
-        real_tid = tid_map.get(str(tid), str(tid))
-
-        j = self._api_get('/api.php/web/filter/vod', {
-            'type_id': real_tid,
-            'page': page,
-            'sort': sort
-        }, self.host + '/type/' + real_tid)
-
-        filtered_items = self._filter_items_by_category(j, real_tid)
-
-        try:
-            cur_page = int(page)
-        except Exception:
-            cur_page = 1
-
-        # 如果当前页过滤后太少，补抓后面 2 页同分类资源
-        if len(filtered_items) < 8:
-            seen_ids = set(str(x.get('vod_id') or x.get('id') or '') for x in filtered_items if isinstance(x, dict))
-            for extra_page in range(cur_page + 1, cur_page + 3):
-                jj = self._api_get('/api.php/web/filter/vod', {
-                    'type_id': real_tid,
-                    'page': str(extra_page),
-                    'sort': sort
-                }, self.host + '/type/' + real_tid)
-                for item in self._filter_items_by_category(jj, real_tid):
-                    vid = str(item.get('vod_id') or item.get('id') or '')
-                    if vid and vid not in seen_ids:
-                        seen_ids.add(vid)
-                        filtered_items.append(item)
-                if len(filtered_items) >= 24:
-                    break
-
-        videos = self._vod_list(filtered_items)
-
-        # 修复翻页: 正确提取 pagecount
-        pagecount = 1
-        total = len(videos)
-        limit = 24
-
-        if isinstance(j, dict):
-            # 尝试多种可能的字段名
-            pc = j.get('pageCount') or j.get('pagecount') or j.get('total_page') or j.get('totalPage')
-            if pc:
-                try:
-                    pagecount = int(pc)
-                except:
-                    pagecount = cur_page + 1
-            else:
-                # 如果没有 pageCount，尝试从 total 计算
-                total_raw = j.get('total') or j.get('totalCount') or j.get('total_count') or 0
-                if total_raw:
-                    try:
-                        total_int = int(total_raw)
-                        limit_raw = j.get('limit') or j.get('pageSize') or 20
-                        try:
-                            limit_int = int(limit_raw)
-                        except:
-                            limit_int = 20
-                        pagecount = (total_int + limit_int - 1) // limit_int
-                        if pagecount < 1:
-                            pagecount = 1
-                    except:
-                        pagecount = cur_page + 1
-                else:
-                    pagecount = cur_page + 1
-            total = int(j.get('total') or total)
-            limit = int(j.get('limit') or limit)
-
-        # 确保 pagecount 至少为 cur_page
-        if pagecount < cur_page:
-            pagecount = cur_page
-
-        return {
-            'list': videos,
-            'page': cur_page,
-            'pagecount': pagecount,
-            'limit': limit,
-            'total': total
+        extend = extend or {}
+        params = {
+            'type_name': tid,
+            'page': pg,
+            'sort': extend.get('sort') or 'hits',
         }
-
-    def searchContent(self, key, quick, pg='1'):
-        self._ensure_ready()
-        wd = str(key or '').strip()
-        page = str(pg or '1')
-        if not wd:
-            return {'list': [], 'page': int(page)}
-
-        paths = [
-            ('/api.php/web/search/index', {'wd': wd, 'page': page}),
-        ]
-        for path, params in paths:
-            j = self._api_get(path, params, self.host + '/search?keyword=' + quote(wd))
-            videos = self._vod_list(j)
-            if videos:
-                return {'list': videos, 'page': int(page)}
-        return {'list': [], 'page': int(page)}
-
-    def _first_detail(self, ids):
-        vid = str(ids[0] if isinstance(ids, list) else ids)
-        j = self._api_get('/api.php/web/vod/get_detail', {'vod_id': vid}, self.host + '/play/' + vid)
-        arr = self._as_list(j)
-        return (arr[0] if arr else {}), j
-
-    def _aggregate_sources(self, vid):
-        paths = [
-            '/api.php/web/internal/search_aggregate',
-            '/api.php/web/search_aggregate',
-        ]
-        for path in paths:
-            j = self._api_get(path, {'vod_id': str(vid)}, self.host + '/play/' + str(vid))
-            arr = self._as_list(j)
-            if arr:
-                return arr
-        return []
-
-    def _line_rank(self, src):
-        name = str(src.get('site_name') or src.get('external_display_name') or src.get('vod_play_from') or '').lower()
-        from_code = str(src.get('vod_play_from') or src.get('external_play_from') or '').lower()
-        url = str(src.get('vod_play_url') or '')
-        if re.search(r'\.(m3u8|mp4|flv)(\?|#|$|\s)', url, re.I):
-            if '暴风' in name or 'bfzy' in from_code:
-                return 1
-            if '爱坤' in name or 'ikm3u8' in from_code:
-                return 2
-            if '极速' in name or 'jsm3u8' in from_code:
-                return 3
-            if '如意' in name or 'rym3u8' in from_code:
-                return 4
-            if '量子' in name or 'lzm3u8' in from_code:
-                return 5
-            return 10
-        if int(src.get('decode_status') or 0) == 0:
-            return 50
-        return 99
-
-    def _build_sources(self, vid, detail):
-        sources = []
-        seen = set()
-
-        def add_source(name, play_url):
-            name = self._clean_text(name or '')
-            play_url = str(play_url or '').strip()
-            if not name or not play_url:
-                return
-            key = name + '|' + play_url[:80]
-            if key in seen:
-                return
-            seen.add(key)
-            sources.append((name, play_url))
-
-        agg = self._aggregate_sources(vid)
-        if agg:
-            agg = sorted(agg, key=self._line_rank)
-            for src in agg:
-                play_url = str(src.get('vod_play_url') or '').strip()
-                if not play_url:
-                    continue
-                if not re.search(r'\.(m3u8|mp4|flv)(\?|#|$|\s)', play_url, re.I):
-                    continue
-                line_name = (
-                    src.get('site_name')
-                    or src.get('external_display_name')
-                    or src.get('external_play_from')
-                    or src.get('vod_play_from')
-                    or '线路'
-                )
-                add_source(line_name, play_url)
-                if len(sources) >= 4:
-                    break
-
-        pf = str(detail.get('vod_play_from') or '')
-        pu = str(detail.get('vod_play_url') or '')
-        if pf and pu and len(sources) < 2:
-            froms = pf.split('$$$')
-            urls = pu.split('$$$')
-            for idx, f in enumerate(froms):
-                u = urls[idx] if idx < len(urls) else ''
-                if not f or not u:
-                    continue
-                if not re.search(r'\.(m3u8|mp4|flv)(\?|#|$|\s)', u, re.I):
-                    continue
-                add_source(f, u)
-                if len(sources) >= 4:
-                    break
-
-        if not sources and pf and pu:
-            froms = pf.split('$$$')
-            urls = pu.split('$$$')
-            for idx, f in enumerate(froms[:3]):
-                u = urls[idx] if idx < len(urls) else ''
-                add_source(f, u)
-
-        return sources
+        for k in ('class', 'area', 'year'):
+            v = extend.get(k)
+            if v:
+                params[k] = v
+        resp = self.getJson("/api.php/web/filter/vod", params)
+        lst = resp.get('data') or []
+        return {
+            'list': self.getvod(lst),
+            'page': int(pg),
+            'pagecount': 9999,
+            'limit': 90,
+            'total': 999999,
+        }
 
     def detailContent(self, ids):
-        self._ensure_ready()
-        if not ids:
+        vod_id = str(ids[0])
+        resp = self.getJson("/api.php/web/vod/get_detail", {'vod_id': vod_id})
+        data = resp if isinstance(resp, dict) else {}
+        lst = data.get('data') or []
+        if not lst:
             return {'list': []}
-        vid = str(ids[0])
-        detail, raw = self._first_detail([vid])
+        raw = lst[0]
+        vods = self.getvod([raw])
+        vod = vods[0]
 
-        if not detail:
-            agg = self._aggregate_sources(vid)
-            if agg:
-                detail = agg[0]
-            else:
-                return {'list': []}
-
-        area = detail.get('vod_area', '')
-        cls = detail.get('vod_class', '')
-        if isinstance(area, list):
-            area = ','.join([str(x) for x in area if x])
-        if isinstance(cls, list):
-            cls = ','.join([str(x) for x in cls if x])
-
-        sources = self._build_sources(vid, detail)
-        vod = {
-            'vod_id': vid,
-            'vod_name': self._clean_text(detail.get('vod_name') or ''),
-            'vod_pic': str(detail.get('vod_pic') or ''),
-            'vod_remarks': str(detail.get('vod_remarks') or ''),
-            'type_name': self._clean_text(detail.get('type_name') or cls or ''),
-            'vod_year': str(detail.get('vod_year') or ''),
-            'vod_area': self._clean_text(area),
-            'vod_actor': self._clean_text(detail.get('vod_actor') or ''),
-            'vod_director': self._clean_text(detail.get('vod_director') or ''),
-            'vod_content': self._html2text(detail.get('vod_content') or ''),
-            'vod_play_from': '$$$'.join([x[0] for x in sources]),
-            'vod_play_url': '$$$'.join([x[1] for x in sources]),
-        }
+        shows = {}
+        for p in data.get('vodplayer') or []:
+            code = str(p.get('from') or '')
+            if code:
+                shows[code] = p.get('show') or code
+        self.srcMap = {}
+        froms = [x for x in str(raw.get('vod_play_from') or '').split('$$$') if x]
+        groups = str(raw.get('vod_play_url') or '').split('$$$')
+        play_from = []
+        play_url = []
+        for idx, code in enumerate(froms):
+            if idx >= len(groups):
+                break
+            eps = []
+            for item in groups[idx].split('#'):
+                item = item.strip()
+                if not item:
+                    continue
+                if '$' in item:
+                    name, url = item.split('$', 1)
+                else:
+                    name, url = '%s' % (len(eps) + 1), item
+                if not url:
+                    continue
+                eps.append(f"{name}${url}")
+            if not eps:
+                continue
+            # 显示名用站点给的 show，flag 仍是线路代码，播放时再映射回来
+            label = str(shows.get(code) or code)
+            base = label
+            i = 2
+            while label in self.srcMap:
+                label = f"{base}{i}"
+                i += 1
+            self.srcMap[label] = code
+            play_from.append(label)
+            play_url.append('#'.join(eps))
+        vod['vod_play_from'] = '$$$'.join(play_from)
+        vod['vod_play_url'] = '$$$'.join(play_url)
         return {'list': [vod]}
 
+    def searchContent(self, key, quick, pg="1"):
+        data = self.getJson("/api.php/web/search/index", {'wd': key, 'page': pg, 'limit': 15})
+        lst = data.get('data') if isinstance(data, dict) else data
+        return {'list': self.getvod(lst or []), 'page': pg, 'pagecount': 999}
+
     def playerContent(self, flag, id, vipFlags):
-        self._ensure_ready()
-        url = str(id or '').strip()
-        if not url:
-            return {'parse': 0, 'url': ''}
+        url = str(id or '')
+        # flag 是详情页给的显示名，映射回站点线路代码
+        vod_from = self.srcMap.get(str(flag or ''), str(flag or ''))
+        if url.startswith('dmh1.'):
+            url = self.decodeUrl(url, vod_from)
+        header = {
+            'User-Agent': self.ua,
+            'Referer': f'{self.host}/',
+        }
+        return {'parse': 0, 'url': url, 'header': header}
 
-        if url.startswith('http') and self.isVideoFormat(url):
-            return {
-                'parse': 0,
-                'jx': 0,
-                'url': url,
-                'header': {
-                    'User-Agent': 'Mozilla/5.0',
-                    'Referer': self.host + '/'
-                }
-            }
+    def localProxy(self, param):
+        pass
 
-        decode_candidates = [
-            ('/api.php/web/decode/url', {'url': url}),
-            ('/api.php/web/decode/url', {'play_url': url}),
-            ('/api.php/web/decode/url', {'vod_url': url}),
-        ]
-        for path, params in decode_candidates:
-            j = self._api_get(path, params, self.host + '/play')
-            data = j.get('data') if isinstance(j, dict) else None
-            final_url = ''
-            headers = {}
-            if isinstance(data, str):
-                final_url = data
-            elif isinstance(data, dict):
-                final_url = data.get('url') or data.get('play_url') or data.get('playUrl') or data.get('video') or ''
-                headers = data.get('header') or data.get('headers') or {}
-            elif isinstance(j, dict):
-                final_url = j.get('url') or j.get('play_url') or ''
-                headers = j.get('header') or j.get('headers') or {}
+    # ---------- 内部方法 ----------
 
-            if final_url:
-                return {
-                    'parse': 0 if self.isVideoFormat(final_url) else 1,
-                    'jx': 0 if self.isVideoFormat(final_url) else 1,
-                    'url': final_url,
-                    'header': headers or {'User-Agent': 'Mozilla/5.0', 'Referer': self.host + '/'}
-                }
+    def getJson(self, path, params):
+        try:
+            rsp = self.fetch(f"{self.host}{path}", params=params, headers=self.getheaders(), timeout=15)
+            data = rsp.json()
+        except Exception as e:
+            self.log(f"请求失败 {path}: {e}")
+            return {}
+        if isinstance(data, dict) and data.get('code') != 200:
+            self.log(f"接口异常 {path}: {data.get('code')} {data.get('msg')}")
+        return data if isinstance(data, dict) else {}
 
-        if re.search(r'(v\.qq\.com|youku\.com|iqiyi\.com|mgtv\.com|bilibili\.com)', url, re.I):
-            return {'parse': 1, 'jx': 1, 'url': url}
+    def getheaders(self, proto=False):
+        t, n, sign = self.sign()
+        headers = {
+            'User-Agent': self.ua,
+            'x-platform': 'web',
+            'X-Client': 'YOUR_PUBLIC_CLIENT_ID',
+            'Referer': f'{self.host}/',
+            'x-aid': self.aid,
+            'x-ave': self.ver,
+            'x-time': t,
+            'x-nonc': n,
+            'x-sign': sign,
+        }
+        if proto:
+            headers['Content-Type'] = 'application/x-protobuf'
+            headers['Accept'] = 'application/x-protobuf'
+        else:
+            headers['Accept'] = 'application/json'
+        return headers
 
-        return {'parse': 1, 'jx': 1, 'url': url}
+    def sign(self):
+        t = str(int(time.time() * 1000))
+        nonce = secrets.token_hex(16)
+        raw = (f"finger={self.finger}&id={self.aid}&nonce={nonce}"
+               f"&sk={self.sk}&time={t}&v={self.ver}")
+        sig = hashlib.sha256(raw.encode('utf-8')).hexdigest().upper()
+        return t, nonce, sig
+
+    def decodeUrl(self, token, vod_from):
+        """dmh1.* 令牌 -> 真实播放地址"""
+        t, nonce, sig = self.sign()
+        body = (self.pbStr(1, token) + self.pbStr(2, vod_from or '') + self.pbNum(3, t)
+                + self.pbStr(4, nonce) + self.pbStr(5, sig) + self.pbStr(6, self.aid)
+                + self.pbNum(7, self.ver))
+        try:
+            rsp = self.post(f"{self.host}/api.php/web/decode/url", data=body,
+                            headers=self.getheaders(proto=True), timeout=15)
+            fields = self.pbParse(rsp.content)
+        except Exception as e:
+            self.log(f"解码失败 {token[:24]}: {e}")
+            return ''
+        if fields.get(1) != 1:
+            self.log(f"解码返回异常: code={fields.get(1)} msg={fields.get(2)}")
+            return ''
+        return fields.get(3) or ''
+
+    def pbVarint(self, value):
+        out = bytearray()
+        value = int(value)
+        while value >= 0x80:
+            out.append((value & 0x7f) | 0x80)
+            value >>= 7
+        out.append(value)
+        return bytes(out)
+
+    def pbStr(self, field, value):
+        b = str(value).encode('utf-8')
+        return self.pbVarint(field << 3 | 2) + self.pbVarint(len(b)) + b
+
+    def pbNum(self, field, value):
+        return self.pbVarint(field << 3) + self.pbVarint(int(value))
+
+    def pbParse(self, buf):
+        """极简 protobuf 解析，返回 {field: value}（1=code 2=msg 3=url）"""
+        res = {}
+        i = 0
+        n = len(buf)
+        while i < n:
+            tag = 0
+            shift = 0
+            while i < n:
+                c = buf[i]
+                i += 1
+                tag |= (c & 0x7f) << shift
+                shift += 7
+                if not c & 0x80:
+                    break
+            field = tag >> 3
+            wt = tag & 7
+            if wt == 0:
+                val = 0
+                shift = 0
+                while i < n:
+                    c = buf[i]
+                    i += 1
+                    val |= (c & 0x7f) << shift
+                    shift += 7
+                    if not c & 0x80:
+                        break
+                res[field] = val
+            elif wt == 2:
+                ln = 0
+                shift = 0
+                while i < n:
+                    c = buf[i]
+                    i += 1
+                    ln |= (c & 0x7f) << shift
+                    shift += 7
+                    if not c & 0x80:
+                        break
+                data = buf[i:i + ln]
+                i += ln
+                try:
+                    res[field] = data.decode('utf-8')
+                except Exception:
+                    res[field] = data
+            else:
+                break
+        return res
+
+    def getvod(self, array):
+        vods = []
+        for i in array or []:
+            if not isinstance(i, dict):
+                continue
+            area = i.get('vod_area')
+            if isinstance(area, list):
+                area = ','.join([str(x) for x in area])
+            cls = i.get('vod_class')
+            if isinstance(cls, list):
+                cls = ','.join([str(x) for x in cls])
+            score = i.get('vod_douban_score')
+            try:
+                score = f"{float(score):.1f}" if score else ''
+            except Exception:
+                score = ''
+            vods.append({
+                'vod_id': str(i.get('vod_id') or ''),
+                'vod_name': i.get('vod_name') or '',
+                'vod_pic': i.get('vod_pic') or i.get('vod_pic_slide') or '',
+                'vod_remarks': i.get('vod_remarks') or '',
+                'vod_year': str(i.get('vod_year') or ''),
+                'vod_area': area or '',
+                'vod_lang': i.get('vod_lang') or '',
+                'vod_actor': i.get('vod_actor') or '',
+                'vod_director': i.get('vod_director') or '',
+                'vod_content': i.get('vod_content') or i.get('vod_blurb') or '',
+                'vod_score': score,
+                'vod_class': cls or '',
+            })
+        return vods
