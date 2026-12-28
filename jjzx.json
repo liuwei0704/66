@@ -185,6 +185,15 @@
 "searchable": 1,            
 "type": 3        
 },
+		{            
+"key": "马猴",            
+"name": "大马猴影视",            
+"api": "./PY/大马猴.py",            
+"filterable": 1,            
+"quickSearch": 1,            
+"searchable": 1,            
+"type": 3        
+},
 		{"key":"极光","name":"极光","type":3,"searchable":1,"quickSearch":1,"changeable":0,"api":"./js/极光.js"},
 		{"key":"大米","name":"大米","type":3,"searchable":1,"quickSearch":1,"changeable":0,"api":"./js/大米.js"},
 		 
