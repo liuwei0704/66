@@ -127,9 +127,17 @@ class Spider(Spider):
 
     def detailContent(self, ids):
         vod_id = str(ids[0])
-        resp = self.getJson("/api.php/web/vod/get_detail", {'vod_id': vod_id})
-        data = resp if isinstance(resp, dict) else {}
-        lst = data.get('data') or []
+        data = {}
+        lst = []
+        # 站点偶发返回空数据/空播放组，重试几次
+        for attempt in range(3):
+            resp = self.getJson("/api.php/web/vod/get_detail", {'vod_id': vod_id})
+            data = resp if isinstance(resp, dict) else {}
+            lst = data.get('data') or []
+            if lst and str(lst[0].get('vod_play_url') or ''):
+                break
+            if attempt < 2:
+                time.sleep(0.8)
         if not lst:
             return {'list': []}
         raw = lst[0]
@@ -178,8 +186,15 @@ class Spider(Spider):
         return {'list': [vod]}
 
     def searchContent(self, key, quick, pg="1"):
-        data = self.getJson("/api.php/web/search/index", {'wd': key, 'page': pg, 'limit': 15})
-        lst = data.get('data') if isinstance(data, dict) else data
+        lst = []
+        # 站点偶发返回空结果（code 仍为 200），重试几次
+        for attempt in range(3):
+            data = self.getJson("/api.php/web/search/index", {'wd': key, 'page': pg, 'limit': 15})
+            lst = data.get('data') if isinstance(data, dict) else data
+            if lst:
+                break
+            if attempt < 2:
+                time.sleep(0.8)
         return {'list': self.getvod(lst or []), 'page': pg, 'pagecount': 999}
 
     def playerContent(self, flag, id, vipFlags):
