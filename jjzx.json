@@ -198,9 +198,9 @@
 		{"key":"大米","name":"大米","type":3,"searchable":1,"quickSearch":1,"changeable":0,"api":"./js/大米.js"},
 		 
 		{            
-"key": "影探4k",            
-"name": "🥭影探4k",            
-"api": "https://bitbucket.org/guot55/bhkj/raw/04c1f0fcfa393fb421d186fc3c06188493da915d/TVBoxOSC/tvbox/py/yt.py",            
+"key": "和风",            
+"name": "和风影视",            
+"api": "./PY/和风影院.py",            
 "filterable": 1,            
 "quickSearch": 1,            
 "searchable": 1,            
