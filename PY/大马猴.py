@@ -9,6 +9,11 @@ import secrets
 
 from base.spider import Spider
 
+# 主域名；ext.site 可覆盖。模块级缓存线路映射，避免 playerContent 与
+# detailContent 分属不同实例时（部分客户端每次调用都新建实例）丢映射。
+MAIN_HOST = "https://dmhyy.com"
+_SRC_MAP = {}
+
 
 class Spider(Spider):
     '''
@@ -23,14 +28,14 @@ class Spider(Spider):
         "filterable": 1,
         "changeable": 1,
         "ext": {
-            "site": "https://dmhys.cc"
+            "site": "https://skykb.com"
         }
     },
-    ext.site 可填备用域名（首页 siteConfig.domain 给出的 https://dmhys.cc）
+    ext.site 可填备用域名（首页 siteConfig.domain 给出的 https://skykb.com）
     '''
 
     def init(self, extend=""):
-        self.host = "https://dmhyy.com"
+        self.host = MAIN_HOST
         if extend:
             try:
                 site = (json.loads(extend).get('site') or '').split(',')[0].strip()
@@ -52,10 +57,11 @@ class Spider(Spider):
         return "大马猴"
 
     def isVideoFormat(self, url):
-        pass
+        url = str(url or '')
+        return any(e in url for e in ('.m3u8', '.mp4', '.flv', '.ts', '.mkv'))
 
     def manualVideoCheck(self):
-        pass
+        return False
 
     def destroy(self):
         pass
@@ -141,6 +147,14 @@ class Spider(Spider):
         if not lst:
             return {'list': []}
         raw = lst[0]
+        # 数据在、但播放组为空：可能是备用域名返回了残缺数据，换主域名再取一次
+        if not str(raw.get('vod_play_url') or '') and self.host != MAIN_HOST:
+            self.log("播放组为空，回落主域名重取详情")
+            self.host = MAIN_HOST
+            resp = self.getJson("/api.php/web/vod/get_detail", {'vod_id': vod_id})
+            lst = (resp or {}).get('data') or []
+            if lst:
+                data, raw = resp, lst[0]
         vods = self.getvod([raw])
         vod = vods[0]
 
@@ -149,7 +163,9 @@ class Spider(Spider):
             code = str(p.get('from') or '')
             if code:
                 shows[code] = p.get('show') or code
-        self.srcMap = {}
+        # 线路映射放模块级：部分客户端 detailContent / playerContent 不同实例
+        self.srcMap = _SRC_MAP
+        self.srcMap.clear()
         froms = [x for x in str(raw.get('vod_play_from') or '').split('$$$') if x]
         groups = str(raw.get('vod_play_url') or '').split('$$$')
         play_from = []
@@ -199,8 +215,10 @@ class Spider(Spider):
 
     def playerContent(self, flag, id, vipFlags):
         url = str(id or '')
-        # flag 是详情页给的显示名，映射回站点线路代码
-        vod_from = self.srcMap.get(str(flag or ''), str(flag or ''))
+        # flag 是详情页给的显示名，映射回站点线路代码；实例重建导致映射丢失时
+        # 直接用 flag 兜底（站端只校验 from 非空，不校验具体值）。
+        key = str(flag or '')
+        vod_from = self.srcMap.get(key) or key or 'lzm3u8'
         if url.startswith('dmh1.'):
             url = self.decodeUrl(url, vod_from)
         header = {
@@ -215,8 +233,17 @@ class Spider(Spider):
     # ---------- 内部方法 ----------
 
     def getJson(self, path, params):
+        data = self._getJsonOnce(self.host, path, params)
+        # ext 指向的备用域名失效时（返回非 JSON），自动回落主域名重试一次
+        if not data and self.host != MAIN_HOST:
+            self.log(f"备用域名无响应，回落主域名 {path}")
+            self.host = MAIN_HOST
+            data = self._getJsonOnce(self.host, path, params)
+        return data
+
+    def _getJsonOnce(self, host, path, params):
         try:
-            rsp = self.fetch(f"{self.host}{path}", params=params, headers=self.getheaders(), timeout=15)
+            rsp = self.fetch(f"{host}{path}", params=params, headers=self.getheaders(), timeout=15)
             data = rsp.json()
         except Exception as e:
             self.log(f"请求失败 {path}: {e}")
@@ -254,22 +281,26 @@ class Spider(Spider):
         return t, nonce, sig
 
     def decodeUrl(self, token, vod_from):
-        """dmh1.* 令牌 -> 真实播放地址"""
-        t, nonce, sig = self.sign()
-        body = (self.pbStr(1, token) + self.pbStr(2, vod_from or '') + self.pbNum(3, t)
-                + self.pbStr(4, nonce) + self.pbStr(5, sig) + self.pbStr(6, self.aid)
-                + self.pbNum(7, self.ver))
-        try:
-            rsp = self.post(f"{self.host}/api.php/web/decode/url", data=body,
-                            headers=self.getheaders(proto=True), timeout=15)
-            fields = self.pbParse(rsp.content)
-        except Exception as e:
-            self.log(f"解码失败 {token[:24]}: {e}")
-            return ''
-        if fields.get(1) != 1:
-            self.log(f"解码返回异常: code={fields.get(1)} msg={fields.get(2)}")
-            return ''
-        return fields.get(3) or ''
+        """dmh1.* 令牌 -> 真实播放地址（失败重试一次，签名按新时间重算）"""
+        last_msg = ''
+        for attempt in range(2):
+            t, nonce, sig = self.sign()
+            body = (self.pbStr(1, token) + self.pbStr(2, vod_from or '') + self.pbNum(3, t)
+                    + self.pbStr(4, nonce) + self.pbStr(5, sig) + self.pbStr(6, self.aid)
+                    + self.pbNum(7, self.ver))
+            try:
+                rsp = self.post(f"{self.host}/api.php/web/decode/url", data=body,
+                                headers=self.getheaders(proto=True), timeout=15)
+                fields = self.pbParse(rsp.content)
+            except Exception as e:
+                self.log(f"解码失败 {token[:24]}: {e}")
+                continue
+            if fields.get(1) == 1 and fields.get(3):
+                return str(fields.get(3))
+            last_msg = f"code={fields.get(1)} msg={fields.get(2)}"
+            time.sleep(0.3)
+        self.log(f"解码返回异常: {last_msg}")
+        return ''
 
     def pbVarint(self, value):
         out = bytearray()
