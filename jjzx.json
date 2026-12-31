@@ -186,9 +186,9 @@
 "type": 3        
 },
 		{            
-"key": "马猴",            
-"name": "大马猴影视",            
-"api": "./PY/大马猴.py",            
+"key": "韩剧",            
+"name": "韩剧影视",            
+"api": "./PY/韩剧TV.py",            
 "filterable": 1,            
 "quickSearch": 1,            
 "searchable": 1,            
